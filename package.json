@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node buscar-leads.js"
+    "dev": "node dev-server.js"
   },
   "dependencies": {
     "cheerio": "^1.0.0",

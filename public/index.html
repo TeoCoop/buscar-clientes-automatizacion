@@ -1,0 +1,677 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Búsqueda de leads</title>
+  <style>
+    :root {
+      --bg: #f6f7f9; --card: #fff; --text: #1d2330; --muted: #677085;
+      --border: #dfe3ea; --accent: #2f5bea; --accent-hover: #2349c4; --accent-soft: #e8eeff;
+      --danger: #c62f3b; --danger-soft: #fde9eb; --warn: #a86400; --warn-soft: #fff3dc;
+      --ok: #1f8a4c; --ok-soft: #e2f5ea; --log-bg: #11151d; --log-text: #d7dde8;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1218; --card: #171b24; --text: #e6e9ef; --muted: #8e97aa;
+        --border: #2a3140; --accent: #5b82ff; --accent-hover: #7a99ff; --accent-soft: #1d2747;
+        --danger: #ff6b76; --danger-soft: #3a1a1e; --warn: #f0b44c; --warn-soft: #3a2e14;
+        --ok: #4fd18a; --ok-soft: #15301f; --log-bg: #0a0d12;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+    main { max-width: 1180px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 1.6rem; margin: 0 0 4px; }
+    h2 { font-size: 1.05rem; margin: 0 0 4px; }
+    p.sub { color: var(--muted); margin: 0 0 24px; }
+    p.hint { color: var(--muted); font-size: .88rem; margin: 0 0 14px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+    label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4px; }
+    input, select {
+      width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px;
+      background: var(--card); color: var(--text); font: inherit;
+    }
+    input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+    input[type="checkbox"] { width: 16px; height: 16px; padding: 0; accent-color: var(--accent); cursor: pointer; }
+    button {
+      font: inherit; border-radius: 8px; padding: 9px 16px; cursor: pointer;
+      border: 1px solid var(--border); background: transparent; color: var(--text); white-space: nowrap;
+    }
+    button:hover { border-color: var(--muted); }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    button.primary:hover { background: var(--accent-hover); }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    button.icon { padding: 0; width: 40px; height: 40px; color: var(--muted); }
+    button.icon:hover { color: var(--danger); border-color: var(--danger); }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+    .grid { display: grid; gap: 12px; }
+    .hidden { display: none !important; }
+
+    /* Acceso + uso */
+    .top { display: grid; grid-template-columns: 280px 1fr; gap: 24px; align-items: end; }
+    @media (max-width: 720px) { .top { grid-template-columns: 1fr; } }
+    .meter-head { display: flex; justify-content: space-between; gap: 10px; font-size: .9rem; margin-bottom: 6px; }
+    .meter-head b { font-variant-numeric: tabular-nums; }
+    .meter { height: 10px; background: var(--border); border-radius: 999px; overflow: hidden; }
+    .meter > div { height: 100%; width: 0; background: var(--ok); transition: width .3s; }
+    .meter.warn > div { background: var(--warn); }
+    .meter.over > div { background: var(--danger); }
+    .meter-note { font-size: .82rem; color: var(--muted); margin-top: 6px; }
+    .banner { border-radius: 8px; padding: 10px 14px; margin-top: 14px; font-size: .9rem; }
+    .banner.warn { background: var(--warn-soft); color: var(--warn); }
+    .banner.over { background: var(--danger-soft); color: var(--danger); }
+
+    /* Generador */
+    .gen { grid-template-columns: 1fr 1.4fr 1fr 1fr auto; align-items: end; }
+    @media (max-width: 900px) { .gen { grid-template-columns: 1fr 1fr; } }
+
+    /* Búsquedas */
+    .row { display: grid; grid-template-columns: 1fr 220px 210px 40px; gap: 10px; align-items: start; margin-bottom: 10px; }
+    .row.head { margin-bottom: 4px; }
+    .row.head span { font-size: .85rem; color: var(--muted); }
+    .row .badge { grid-column: 1 / -1; margin-top: -4px; }
+    @media (max-width: 760px) {
+      .row { grid-template-columns: 1fr 40px; }
+      .row .producto, .row .tipo { grid-column: 1; }
+      .row.head { display: none; }
+    }
+    .badge { font-size: .8rem; border-radius: 6px; padding: 2px 8px; display: inline-block; justify-self: start; }
+    .badge.warn { background: var(--warn-soft); color: var(--warn); }
+    .badge.info { background: var(--accent-soft); color: var(--accent); }
+
+    .run-grid { display: flex; gap: 16px; align-items: end; flex-wrap: wrap; }
+    .run-grid > div { min-width: 220px; }
+    .costo { font-size: .9rem; color: var(--muted); }
+    .costo.over { color: var(--danger); font-weight: 600; }
+
+    pre#log {
+      background: var(--log-bg); color: var(--log-text); border-radius: 8px; padding: 14px;
+      font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
+      max-height: 280px; overflow: auto; white-space: pre-wrap; margin: 0;
+    }
+    .status { font-weight: 600; margin-bottom: 10px; }
+    .status.ok { color: var(--ok); }
+    .status.err { color: var(--danger); }
+    .status.warn { color: var(--warn); }
+
+    /* Resultados */
+    .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 10px 0 14px; }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip { padding: 5px 12px; border-radius: 999px; font-size: .85rem; }
+    .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .spacer { flex: 1; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+    tr.saved td { opacity: .55; }
+    td a { color: var(--accent); text-decoration: none; }
+    td a:hover { text-decoration: underline; }
+    .empresa { font-weight: 600; }
+    .small { font-size: .8rem; color: var(--muted); }
+    .prio { display: inline-block; font-weight: 700; font-size: .78rem; border-radius: 6px; padding: 2px 8px; white-space: nowrap; }
+    .prio.Alta { background: var(--ok-soft); color: var(--ok); }
+    .prio.Media { background: var(--warn-soft); color: var(--warn); }
+    .prio.Baja { background: var(--border); color: var(--muted); }
+    .contact { display: flex; flex-direction: column; gap: 2px; white-space: nowrap; }
+    .web { max-width: 200px; word-break: break-all; }
+    .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Búsqueda de leads</h1>
+  <p class="sub">Busca negocios en Google Places, audita sus sitios web, los ordena por prioridad y guarda los que elijas en la planilla.</p>
+
+  <!-- Acceso y consumo -->
+  <section class="card">
+    <div class="top">
+      <div>
+        <label for="password">Contraseña de acceso</label>
+        <input id="password" type="password" autocomplete="current-password" />
+      </div>
+      <div>
+        <div class="meter-head">
+          <span>Consultas a Google Places este mes</span>
+          <b id="uso-txt">—</b>
+        </div>
+        <div class="meter" id="meter"><div></div></div>
+        <div class="meter-note" id="uso-nota">Ingresá la contraseña para ver el consumo.</div>
+      </div>
+    </div>
+    <div class="banner hidden" id="uso-banner"></div>
+  </section>
+
+  <!-- Generador rubro × ciudades -->
+  <section class="card">
+    <h2>Generar búsquedas</h2>
+    <p class="hint">Combiná un rubro con varias ciudades: se crea una búsqueda por ciudad.</p>
+    <div class="grid gen">
+      <div><label for="g-rubro">Rubro</label><input id="g-rubro" placeholder="ej: inmobiliaria" /></div>
+      <div><label for="g-ciudades">Ciudades (separadas por coma)</label><input id="g-ciudades" placeholder="ej: Córdoba, Rosario, Mendoza" /></div>
+      <div><label for="g-producto">Producto (pestaña)</label><input id="g-producto" list="productos" placeholder="ej: Inmobiliarias" /></div>
+      <div><label for="g-tipo">Tipo de negocio</label><select id="g-tipo" class="tipos"></select></div>
+      <div><button type="button" id="g-add">Agregar</button></div>
+    </div>
+  </section>
+
+  <!-- Lista de búsquedas -->
+  <section class="card">
+    <h2>Búsquedas</h2>
+    <p class="hint">El tipo de negocio es opcional: filtra los resultados para que sean solo de ese rubro.</p>
+    <div class="row head"><span>Texto de búsqueda</span><span>Producto (pestaña)</span><span>Tipo de negocio</span><span></span></div>
+    <div id="rows"></div>
+    <datalist id="productos"></datalist>
+    <div class="actions">
+      <button type="button" id="add">+ Agregar búsqueda</button>
+      <button type="button" id="reset">Restaurar ejemplos</button>
+      <button type="button" id="clear">Vaciar lista</button>
+    </div>
+  </section>
+
+  <!-- Ejecutar -->
+  <section class="card">
+    <div class="run-grid">
+      <div>
+        <label for="paginas">Resultados por búsqueda</label>
+        <select id="paginas">
+          <option value="1">Hasta 20 (1 consulta)</option>
+          <option value="2">Hasta 40 (2 consultas)</option>
+          <option value="3">Hasta 60 (3 consultas)</option>
+        </select>
+      </div>
+      <button type="button" class="primary" id="run">Buscar</button>
+      <span class="costo" id="costo"></span>
+    </div>
+  </section>
+
+  <section class="card hidden" id="progress">
+    <h2>Progreso</h2>
+    <div class="status" id="status"></div>
+    <pre id="log"></pre>
+  </section>
+
+  <!-- Resultados -->
+  <section class="card hidden" id="results">
+    <h2>Resultados</h2>
+    <p class="hint">Todavía no se guardaron. Elegí los que te interesan y guardalos en la planilla.</p>
+    <div class="toolbar">
+      <div class="chips" id="filtros"></div>
+      <span class="spacer"></span>
+      <button type="button" id="csv">Descargar CSV</button>
+      <button type="button" class="primary" id="save">Guardar seleccionados</button>
+    </div>
+    <div class="status" id="save-status"></div>
+    <div class="table-wrap"><table id="table"></table></div>
+  </section>
+</main>
+
+<script>
+  const DEFAULTS = [
+    { query: "instituto de ingles en Cordoba", producto: "Institutos y Academias", tipo: "" },
+    { query: "escuela de gastronomia en Buenos Aires", producto: "Institutos y Academias", tipo: "" },
+    { query: "inmobiliaria en CABA", producto: "Inmobiliarias", tipo: "real_estate_agency" },
+    { query: "inmobiliaria en Provincia de buenos aires", producto: "Inmobiliarias", tipo: "real_estate_agency" },
+    { query: "tienda de indumentaria en Rosario", producto: "Ecommerce", tipo: "clothing_store" },
+    { query: "tienda de tecnología en CABA", producto: "Ecommerce", tipo: "electronics_store" },
+  ];
+
+  // Tipos de Google Places (tabla A) que se pueden usar como filtro.
+  const TIPOS = [
+    ["", "Cualquiera"],
+    ["real_estate_agency", "Inmobiliaria"],
+    ["school", "Escuela / instituto"],
+    ["university", "Universidad"],
+    ["clothing_store", "Tienda de ropa"],
+    ["shoe_store", "Zapatería"],
+    ["electronics_store", "Tienda de electrónica"],
+    ["furniture_store", "Mueblería"],
+    ["hardware_store", "Ferretería"],
+    ["jewelry_store", "Joyería"],
+    ["book_store", "Librería"],
+    ["pet_store", "Pet shop"],
+    ["florist", "Florería"],
+    ["store", "Tienda (general)"],
+    ["restaurant", "Restaurante"],
+    ["cafe", "Café"],
+    ["bakery", "Panadería"],
+    ["gym", "Gimnasio"],
+    ["beauty_salon", "Salón de belleza"],
+    ["hair_care", "Peluquería"],
+    ["spa", "Spa"],
+    ["dentist", "Dentista"],
+    ["doctor", "Médico / consultorio"],
+    ["veterinary_care", "Veterinaria"],
+    ["pharmacy", "Farmacia"],
+    ["lawyer", "Abogado"],
+    ["accounting", "Contador"],
+    ["insurance_agency", "Seguros"],
+    ["travel_agency", "Agencia de viajes"],
+    ["car_dealer", "Concesionaria"],
+    ["car_repair", "Taller mecánico"],
+    ["lodging", "Alojamiento"],
+  ];
+
+  const STORE_KEY = "leads.busquedas";
+  const PW_KEY = "leads.password";
+  const PAG_KEY = "leads.paginas";
+
+  const $ = (id) => document.getElementById(id);
+  const rowsEl = $("rows");
+  const state = { uso: null, leads: [], filtro: "Todas" };
+
+  // ---------- utilidades ----------
+  function escapeHtml(s) {
+    return String(s ?? "").replace(/[&<>"']/g, (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+  function link(url, text) {
+    if (!url || !/^(https?:|mailto:)/i.test(url)) return escapeHtml(text || url || "");
+    return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(text || url)}</a>`;
+  }
+  const fmt = (n) => Number(n).toLocaleString("es-AR");
+  function password() { return $("password").value; }
+  // Lee la respuesta como JSON; si el servidor devolvió texto (p. ej. un 404), da un error claro.
+  async function leerJson(res) {
+    const texto = await res.text();
+    try { return JSON.parse(texto); }
+    catch {
+      throw new Error(res.status === 404
+        ? "La API no responde en esta ruta (404). Si usás npm run dev, reinicialo."
+        : `Respuesta inesperada del servidor (${res.status}).`);
+    }
+  }
+  function headers() { return { "Content-Type": "application/json", "X-App-Password": password() }; }
+
+  function diasDesde(fecha) {
+    // "AAAA-MM-DD HH:MM" en hora de Argentina
+    const d = new Date(String(fecha).replace(" ", "T") + ":00-03:00");
+    if (isNaN(d)) return null;
+    return Math.floor((Date.now() - d) / 86400000);
+  }
+
+  // ---------- búsquedas ----------
+  function load() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORE_KEY));
+      if (Array.isArray(saved)) return saved;
+    } catch {}
+    return DEFAULTS;
+  }
+  function current() {
+    return [...rowsEl.querySelectorAll(".row")].map((r) => ({
+      query: r.querySelector(".query").value,
+      producto: r.querySelector(".producto").value,
+      tipo: r.querySelector(".tipo").value,
+    }));
+  }
+  function validas() {
+    return current()
+      .map((b) => ({ query: b.query.trim(), producto: b.producto.trim(), tipo: b.tipo }))
+      .filter((b) => b.query || b.producto);
+  }
+  function save() {
+    localStorage.setItem(STORE_KEY, JSON.stringify(current()));
+    refreshDatalist();
+    updateBadges();
+    updateCosto();
+  }
+  function refreshDatalist() {
+    const set = new Set([...DEFAULTS, ...current()].map((b) => b.producto.trim()).filter(Boolean));
+    $("productos").innerHTML = [...set].map((p) => `<option value="${escapeHtml(p)}">`).join("");
+  }
+  function tipoOptions(sel) {
+    return TIPOS.map(([v, l]) => `<option value="${v}"${v === sel ? " selected" : ""}>${escapeHtml(l)}</option>`).join("");
+  }
+
+  function addRow(b = { query: "", producto: "", tipo: "" }, focus = false) {
+    const row = document.createElement("div");
+    row.className = "row";
+    row.innerHTML = `
+      <input class="query" placeholder="ej: inmobiliaria en Mendoza" aria-label="Texto de búsqueda" />
+      <input class="producto" list="productos" placeholder="ej: Inmobiliarias" aria-label="Producto" />
+      <select class="tipo" aria-label="Tipo de negocio">${tipoOptions(b.tipo || "")}</select>
+      <button type="button" class="icon" title="Quitar" aria-label="Quitar búsqueda">✕</button>
+      <span class="badge hidden"></span>`;
+    row.querySelector(".query").value = b.query;
+    row.querySelector(".producto").value = b.producto;
+    row.querySelector("button").onclick = () => { row.remove(); save(); };
+    row.addEventListener("input", save);
+    row.addEventListener("change", save);
+    rowsEl.appendChild(row);
+    if (focus) row.querySelector(".query").focus();
+  }
+  function render(list) {
+    rowsEl.innerHTML = "";
+    list.forEach((b) => addRow(b));
+    refreshDatalist();
+    updateBadges();
+    updateCosto();
+  }
+
+  // Aviso de búsqueda repetida (últimos 30 días)
+  function updateBadges() {
+    const hist = state.uso?.historial || {};
+    rowsEl.querySelectorAll(".row").forEach((row) => {
+      const badge = row.querySelector(".badge");
+      const q = row.querySelector(".query").value.trim().toLowerCase();
+      const h = q && hist[q];
+      const dias = h ? diasDesde(h.fecha) : null;
+      if (h && dias !== null && dias <= 30) {
+        const cuando = dias === 0 ? "hoy" : dias === 1 ? "ayer" : `hace ${dias} días`;
+        badge.textContent = `Ya buscada ${cuando}: ${h.nuevos} nuevos de ${h.resultados} resultados`;
+        badge.className = "badge " + (h.nuevos === 0 ? "warn" : "info");
+      } else {
+        badge.className = "badge hidden";
+      }
+    });
+  }
+
+  // ---------- generador ----------
+  $("g-tipo").innerHTML = tipoOptions("");
+  $("g-add").onclick = () => {
+    const rubro = $("g-rubro").value.trim();
+    const producto = $("g-producto").value.trim();
+    const ciudades = $("g-ciudades").value.split(",").map((c) => c.trim()).filter(Boolean);
+    if (!rubro || !producto || !ciudades.length) return alert("Completá rubro, al menos una ciudad y el producto.");
+    const existentes = new Set(current().map((b) => b.query.trim().toLowerCase()));
+    let agregadas = 0;
+    for (const ciudad of ciudades) {
+      const query = `${rubro} en ${ciudad}`;
+      if (existentes.has(query.toLowerCase())) continue;
+      addRow({ query, producto, tipo: $("g-tipo").value });
+      agregadas++;
+    }
+    save();
+    $("g-ciudades").value = "";
+    if (!agregadas) alert("Esas búsquedas ya estaban en la lista.");
+  };
+
+  // ---------- uso del cupo ----------
+  function renderUso() {
+    const u = state.uso;
+    const meter = $("meter");
+    const banner = $("uso-banner");
+    if (!u) return;
+    const pct = Math.min(100, (u.usadas / u.limite) * 100);
+    $("uso-txt").textContent = `${fmt(u.usadas)} / ${fmt(u.limite)}`;
+    meter.firstElementChild.style.width = pct + "%";
+    meter.className = "meter" + (u.usadas >= u.limite ? " over" : pct >= 80 ? " warn" : "");
+    const restan = Math.max(0, u.limite - u.usadas);
+    $("uso-nota").textContent =
+      `Quedan ${fmt(restan)} consultas gratuitas (mes ${u.mes}, se reinicia el día 1). ` +
+      `Cuenta solo las consultas hechas desde esta app.`;
+    if (u.usadas >= u.limite) {
+      banner.className = "banner over";
+      banner.textContent = "Llegaste al límite gratuito del mes. Nuevas búsquedas pueden generar cargos en Google Cloud.";
+    } else if (pct >= 80) {
+      banner.className = "banner warn";
+      banner.textContent = `Usaste el ${Math.round(pct)}% del cupo gratuito del mes. Priorizá búsquedas nuevas y evitá repetir.`;
+    } else {
+      banner.className = "banner hidden";
+    }
+    updateBadges();
+    updateCosto();
+  }
+
+  async function cargarUso() {
+    if (!password()) return;
+    try {
+      const res = await fetch("/api/uso", { headers: headers() });
+      const data = await leerJson(res);
+      if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+      state.uso = data;
+      renderUso();
+    } catch (err) {
+      $("uso-txt").textContent = "—";
+      $("uso-nota").textContent = "No se pudo leer el consumo: " + err.message;
+    }
+  }
+
+  function updateCosto() {
+    const n = validas().length;
+    const paginas = Number($("paginas").value);
+    const costo = n * paginas;
+    const el = $("costo");
+    if (!n) { el.textContent = ""; return; }
+    let txt = `${n} búsqueda(s) · hasta ${costo} consulta(s)`;
+    let over = false;
+    if (state.uso) {
+      const restan = state.uso.limite - state.uso.usadas;
+      txt += ` · te quedan ${fmt(Math.max(0, restan))}`;
+      over = costo > restan;
+      if (over) txt += " · supera el cupo gratuito";
+    }
+    el.textContent = txt;
+    el.className = "costo" + (over ? " over" : "");
+  }
+
+  // ---------- ejecución ----------
+  function log(msg) {
+    const el = $("log");
+    el.textContent += msg + "\n";
+    el.scrollTop = el.scrollHeight;
+  }
+  function setStatus(el, text, kind = "") {
+    el.textContent = text;
+    el.className = "status " + kind;
+  }
+
+  async function run(forzar = false) {
+    const busquedas = validas();
+    if (!busquedas.length) return alert("Agregá al menos una búsqueda.");
+    if (busquedas.find((b) => !b.query || !b.producto)) return alert("Completá el texto y el producto de cada búsqueda.");
+    if (!password()) return alert("Ingresá la contraseña.");
+    localStorage.setItem(PW_KEY, password());
+
+    const btn = $("run");
+    btn.disabled = true;
+    btn.textContent = "Buscando…";
+    $("progress").classList.remove("hidden");
+    $("log").textContent = "";
+    const statusEl = $("status");
+    setStatus(statusEl, `Ejecutando ${busquedas.length} búsqueda(s)… puede tardar uno o dos minutos.`);
+    let avisos = 0;
+
+    try {
+      const res = await fetch("/api/buscar", {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({ busquedas, paginas: Number($("paginas").value), forzar }),
+      });
+
+      if (res.status === 409) {
+        const data = await leerJson(res);
+        if (data.uso) { state.uso = { ...state.uso, ...data.uso }; renderUso(); }
+        setStatus(statusEl, "Ejecución cancelada: superaría el cupo gratuito.", "warn");
+        if (confirm(data.error + "\n\n¿Ejecutar igual?")) {
+          return await run(true);
+        }
+        return;
+      }
+      if (!res.ok || !res.body) {
+        let msg = `Error ${res.status}`;
+        try { msg = (await leerJson(res)).error || msg; } catch (e) { msg = e.message; }
+        throw new Error(msg);
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let terminado = false;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let nl;
+        while ((nl = buffer.indexOf("\n")) >= 0) {
+          const line = buffer.slice(0, nl).trim();
+          buffer = buffer.slice(nl + 1);
+          if (!line) continue;
+          const ev = JSON.parse(line);
+          if (ev.type === "log") log(ev.msg);
+          else if (ev.type === "aviso") { avisos++; log("AVISO: " + ev.msg); }
+          else if (ev.type === "error") throw new Error(ev.msg);
+          else if (ev.type === "done") {
+            terminado = true;
+            state.uso = ev.uso;
+            renderUso();
+            mostrarResultados(ev.leads);
+            const alta = ev.leads.filter((l) => l.prioridad === "Alta").length;
+            setStatus(statusEl,
+              `Listo: ${ev.leads.length} candidato(s) nuevo(s), ${alta} de prioridad alta.` +
+              (avisos ? ` Hubo ${avisos} aviso(s), revisá el registro.` : ""),
+              avisos ? "warn" : "ok");
+          }
+        }
+      }
+      if (!terminado) throw new Error("La ejecución se cortó antes de terminar (posible tiempo límite). Probá con menos búsquedas.");
+    } catch (err) {
+      setStatus(statusEl, "Error: " + err.message, "err");
+      log("ERROR: " + err.message);
+      cargarUso();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Buscar";
+    }
+  }
+
+  // ---------- resultados ----------
+  function mostrarResultados(leads) {
+    state.leads = leads.map((l) => ({ ...l, sel: true, guardado: false }));
+    state.filtro = "Todas";
+    setStatus($("save-status"), "");
+    $("results").classList.remove("hidden");
+    renderResultados();
+    $("results").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function visibles() {
+    return state.leads.filter((l) => state.filtro === "Todas" || l.prioridad === state.filtro);
+  }
+
+  function renderResultados() {
+    const cuenta = (p) => state.leads.filter((l) => p === "Todas" || l.prioridad === p).length;
+    $("filtros").innerHTML = ["Todas", "Alta", "Media", "Baja"]
+      .map((p) => `<button type="button" class="chip${state.filtro === p ? " active" : ""}" data-f="${p}">${p} (${cuenta(p)})</button>`)
+      .join("");
+
+    const lista = visibles();
+    const pendientes = state.leads.filter((l) => l.sel && !l.guardado).length;
+    $("save").textContent = `Guardar seleccionados (${pendientes})`;
+    $("save").disabled = pendientes === 0;
+    $("csv").disabled = state.leads.filter((l) => l.sel).length === 0;
+
+    if (!state.leads.length) {
+      $("table").innerHTML = `<tr><td>No se encontraron candidatos nuevos. Probá con otras ciudades o rubros.</td></tr>`;
+      return;
+    }
+
+    const todos = lista.length && lista.every((l) => l.sel || l.guardado);
+    const head = `<tr>
+      <th><input type="checkbox" id="sel-all" ${todos ? "checked" : ""} aria-label="Seleccionar todos" /></th>
+      <th>Prioridad</th><th>Empresa</th><th>Diagnóstico</th><th>Reseñas</th>
+      <th>Contacto</th><th>Web</th><th>Ubicación</th><th>Pestaña</th></tr>`;
+
+    const body = lista.map((l) => {
+      const idx = state.leads.indexOf(l);
+      const contacto = [
+        l.telefono && `<span>📞 ${escapeHtml(l.telefono)}</span>`,
+        l.whatsapp && `<span>💬 ${link(l.whatsapp, "WhatsApp")}</span>`,
+        l.email && `<span>✉️ ${link("mailto:" + l.email, l.email)}</span>`,
+        l.instagram && `<span>${link(l.instagram, "Instagram")}</span>`,
+        l.facebook && `<span>${link(l.facebook, "Facebook")}</span>`,
+      ].filter(Boolean).join("");
+      const extras = [
+        l.marketing && `Usa ${escapeHtml(l.marketing)}`,
+        l.anioCopyright && `© ${escapeHtml(l.anioCopyright)}`,
+        l.cargaMs !== "" && l.cargaMs != null && `${(l.cargaMs / 1000).toFixed(1)} s`,
+      ].filter(Boolean).join(" · ");
+      return `<tr class="${l.guardado ? "saved" : ""}">
+        <td><input type="checkbox" data-i="${idx}" ${l.sel ? "checked" : ""} ${l.guardado ? "disabled" : ""} aria-label="Seleccionar" /></td>
+        <td><span class="prio ${escapeHtml(l.prioridad)}">${escapeHtml(l.prioridad)}</span><div class="small num">${escapeHtml(l.puntaje)} pts</div></td>
+        <td><div class="empresa">${l.maps ? link(l.maps, l.empresa) : escapeHtml(l.empresa)}</div>
+            <div class="small">${escapeHtml(l.rubro)}${l.guardado ? " · guardado ✓" : ""}</div></td>
+        <td>${escapeHtml(l.diagnostico)}${extras ? `<div class="small">${extras}</div>` : ""}</td>
+        <td class="num">${l.rating !== "" ? "★ " + escapeHtml(l.rating) : "—"}<div class="small">${l.resenas !== "" ? fmt(l.resenas) + " reseñas" : ""}</div></td>
+        <td><div class="contact">${contacto || '<span class="small">—</span>'}</div></td>
+        <td class="web">${l.web ? link(l.web, l.web.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")) : "—"}</td>
+        <td>${escapeHtml(l.ciudad)}<div class="small">${escapeHtml(l.provincia)}</div></td>
+        <td>${escapeHtml(l.pestana)}</td>
+      </tr>`;
+    }).join("");
+    $("table").innerHTML = head + body;
+  }
+
+  $("filtros").addEventListener("click", (e) => {
+    const f = e.target.dataset.f;
+    if (f) { state.filtro = f; renderResultados(); }
+  });
+  $("table").addEventListener("change", (e) => {
+    if (e.target.id === "sel-all") {
+      visibles().forEach((l) => { if (!l.guardado) l.sel = e.target.checked; });
+    } else if (e.target.dataset.i) {
+      state.leads[Number(e.target.dataset.i)].sel = e.target.checked;
+    }
+    renderResultados();
+  });
+
+  async function guardar() {
+    const elegidos = state.leads.filter((l) => l.sel && !l.guardado);
+    if (!elegidos.length) return;
+    const btn = $("save");
+    btn.disabled = true;
+    btn.textContent = "Guardando…";
+    const st = $("save-status");
+    try {
+      const payload = elegidos.map(({ sel, guardado, ...lead }) => lead);
+      const res = await fetch("/api/guardar", { method: "POST", headers: headers(), body: JSON.stringify({ leads: payload }) });
+      const data = await leerJson(res);
+      if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+      elegidos.forEach((l) => { l.guardado = true; l.sel = false; });
+      const total = data.resultado.reduce((s, r) => s + r.agregados, 0);
+      const omit = data.resultado.reduce((s, r) => s + r.omitidos, 0);
+      setStatus(st,
+        `Guardados ${total} lead(s): ` + data.resultado.map((r) => `${r.pestana} (${r.agregados})`).join(", ") +
+        (omit ? `. ${omit} ya estaban en la planilla.` : "."), "ok");
+    } catch (err) {
+      setStatus(st, "Error al guardar: " + err.message, "err");
+    } finally {
+      renderResultados();
+    }
+  }
+
+  function downloadCsv() {
+    const filas = state.leads.filter((l) => l.sel || l.guardado);
+    if (!filas.length) return;
+    const cols = ["prioridad", "puntaje", "empresa", "rubro", "diagnostico", "rating", "resenas", "telefono", "whatsapp",
+      "email", "instagram", "facebook", "web", "maps", "direccion", "ciudad", "provincia", "horarios", "marketing",
+      "anioCopyright", "cargaMs", "busqueda", "pestana", "placeId"];
+    const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const csv = [cols.map(q).join(","), ...filas.map((f) => cols.map((c) => q(f[c])).join(","))].join("\n");
+    const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `leads-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  // ---------- inicio ----------
+  $("add").onclick = () => { addRow(undefined, true); save(); };
+  $("reset").onclick = () => { if (confirm("¿Reemplazar la lista por las búsquedas de ejemplo?")) { render(DEFAULTS); save(); } };
+  $("clear").onclick = () => { if (confirm("¿Vaciar la lista de búsquedas?")) { render([]); save(); } };
+  $("run").onclick = () => run(false);
+  $("save").onclick = guardar;
+  $("csv").onclick = downloadCsv;
+  $("paginas").value = localStorage.getItem(PAG_KEY) || "1";
+  $("paginas").onchange = () => { localStorage.setItem(PAG_KEY, $("paginas").value); updateCosto(); };
+  $("password").value = localStorage.getItem(PW_KEY) || "";
+  $("password").addEventListener("change", () => { localStorage.setItem(PW_KEY, password()); cargarUso(); });
+
+  render(load());
+  cargarUso();
+</script>
+</body>
+</html>
