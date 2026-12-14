@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import { segmentosDe } from "./motor.js";
 import { priorizar } from "./priorizar.js";
 import { COLUMNAS } from "./sheets.js";
+import { tipoTelefono } from "./telefonos.js";
 
 // Arma el Excel descargable: resumen, ranking priorizado, una hoja por segmento
 // y la tabla original de resultados (las mismas columnas que la planilla).
@@ -9,12 +10,27 @@ import { COLUMNAS } from "./sheets.js";
 const AZUL = "FF1F3864";
 const argb = (hex) => `FF${hex}`;
 
+const ETIQUETA_TIPO = { movil: "celular", fijo: "fijo" };
+
+/** Teléfono con su tipo según ENACOM: "0351 429-0051 (fijo)". */
+function telefonoConTipo(l) {
+  if (!l.telefono) return "";
+  const tipo = ETIQUETA_TIPO[tipoTelefono(l.telefono)];
+  return tipo ? `${l.telefono} (${tipo})` : String(l.telefono);
+}
+
+/** WhatsApp si hay (link); si no, el teléfono con su tipo; si no, el email. */
+function contactoPreferido(l) {
+  return l.whatsapp || telefonoConTipo(l) || l.email || "";
+}
+
 // [encabezado, clave del lead o función, ancho, opciones]
 export const COLS_RANKING = [
   ["#", "_n", 5],
   ["Segmento", "segmento", 17],
   ["Probabilidad (0-100)", "puntaje", 12],
   ["Empresa", "empresa", 34],
+  ["Contacto preferido", contactoPreferido, 22, { link: "WhatsApp" }],
   ["Rubro", "rubroCategoria", 18],
   ["Ciudad", "ciudadAnalisis", 18],
   ["Diagnóstico original", "diagnostico", 30],
@@ -29,7 +45,7 @@ export const COLS_RANKING = [
   ["Oferta principal", "ofertaPrincipal", 40],
   ["Argumento de apertura", "apertura", 60, { wrap: true }],
   ["Por qué este puntaje", "razones", 60, { wrap: true }],
-  ["Teléfono", "telefono", 16],
+  ["Teléfono", telefonoConTipo, 24],
   ["WhatsApp", "whatsapp", 28, { link: true }],
   ["Email", "email", 28],
   ["Web", "web", 32, { link: true }],
@@ -52,7 +68,7 @@ function estiloEncabezado(ws) {
 }
 
 function hojaRanking(wb, nombre, filas, SEGMENTOS) {
-  const ws = wb.addWorksheet(nombre, { views: [{ state: "frozen", xSplit: 4, ySplit: 1 }] });
+  const ws = wb.addWorksheet(nombre, { views: [{ state: "frozen", xSplit: 5, ySplit: 1 }] });
   ws.columns = COLS_RANKING.map(([header, , width]) => ({ header, width }));
   estiloEncabezado(ws);
   const colorSeg = Object.fromEntries(SEGMENTOS.map((s) => [s.nombre, s]));

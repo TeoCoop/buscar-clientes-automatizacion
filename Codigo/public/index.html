@@ -211,12 +211,12 @@
   <!-- Mantenimiento de la planilla -->
   <section class="card">
     <h2>Planillas</h2>
-    <p class="hint"><b>Actualizar análisis:</b> regenera en tu Drive (carpeta "Prospección") una planilla por rubro con el resumen, el ranking y las pestañas A–D, a partir de todo lo guardado y con el perfil elegido arriba. Al guardar leads se actualiza sola la del rubro.<br>
-      <b>Completar contactos:</b> vuelve a visitar los sitios de los leads guardados a los que les falta email o WhatsApp y completa solo las celdas vacías.<br>
+    <p class="hint"><b>1. Completar contactos:</b> vuelve a visitar los sitios de los leads guardados a los que les falta email o WhatsApp y completa solo las celdas vacías de la planilla general (datos crudos).<br>
+      <b>2. Actualizar análisis:</b> regenera en tu Drive (carpeta "Prospección") una planilla por rubro con el resumen, el ranking y las pestañas A–D, a partir de todo lo guardado y con el perfil elegido arriba. Usalo después de completar contactos. Al guardar leads se actualiza sola la del rubro.<br>
       Ninguna de las dos consulta Google Places: no gastan cupo.</p>
     <div class="actions">
-      <button type="button" class="primary" id="analisis">Actualizar análisis</button>
-      <button type="button" id="reauditar">Completar contactos</button>
+      <button type="button" id="reauditar">1. Completar contactos</button>
+      <button type="button" class="primary" id="analisis">2. Actualizar análisis</button>
     </div>
   </section>
 
@@ -682,7 +682,7 @@
       log("ERROR: " + err.message);
     } finally {
       btn.disabled = false;
-      btn.textContent = "Completar contactos";
+      btn.textContent = "1. Completar contactos";
     }
   }
 
@@ -745,7 +745,7 @@
       log("ERROR: " + err.message);
     } finally {
       btn.disabled = false;
-      btn.textContent = "Actualizar análisis";
+      btn.textContent = "2. Actualizar análisis";
     }
   }
 

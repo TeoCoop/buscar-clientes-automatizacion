@@ -1,9 +1,11 @@
 import { auditWebsite, linkWhatsapp } from "./audit.js";
 import { mapLimit } from "./leads.js";
+import { whatsappDesdeTelefono } from "./telefonos.js";
 import { COLUMNAS, HEADERS, USO_SHEET, getSheetId, getSheets, listSheetTitles, prepareLeadSheet } from "./sheets.js";
 
 // Vuelve a visitar los sitios de los leads ya guardados para completar email,
-// WhatsApp, Instagram y Facebook. No consulta Google Places: no gasta cupo.
+// WhatsApp, Instagram y Facebook, y convierte en WhatsApp los teléfonos que son
+// celulares según ENACOM. No consulta Google Places: no gasta cupo.
 
 const AUDITORIAS_EN_PARALELO = 15;
 const MAX_POR_EJECUCION = 400; // ~1,5 min; con más se arriesga el tiempo límite de Vercel
@@ -65,14 +67,17 @@ export async function reauditarPlanilla({ pestanas, log, aviso }) {
       const web = texto(fila, "web");
       const email = texto(fila, "email");
       const whatsapp = texto(fila, "whatsapp");
+      const telefono = texto(fila, "telefono");
       const faltaAlgo = !email || !whatsapp || emailSospechoso(email) || whatsappCorregido(whatsapp);
-      if (!faltaAlgo || (!web && !whatsappCorregido(whatsapp))) return;
+      const sinWebPeroArreglable = whatsappCorregido(whatsapp) || (!whatsapp && whatsappDesdeTelefono(telefono));
+      if (!faltaAlgo || (!web && !sinWebPeroArreglable)) return;
       n++;
       tareas.push({
         pestana,
         fila: i + 2,
         empresa: texto(fila, "empresa"),
         web,
+        telefono,
         actual: { email, whatsapp, instagram: texto(fila, "instagram"), facebook: texto(fila, "facebook") },
       });
     });
@@ -98,7 +103,10 @@ export async function reauditarPlanilla({ pestanas, log, aviso }) {
     const { email, whatsapp, instagram, facebook } = t.actual;
     if (a.email && (!email || (emailSospechoso(email) && email.toLowerCase().includes(a.email)))) nuevo.email = a.email;
     const waFijo = whatsappCorregido(whatsapp);
-    if (!whatsapp && a.whatsapp) nuevo.whatsapp = a.whatsapp;
+    // Prioridad: WhatsApp publicado en el sitio; si no hay, el teléfono de Google
+    // cuando es celular según ENACOM.
+    const waTelefono = whatsappDesdeTelefono(t.telefono);
+    if (!whatsapp && (a.whatsapp || waTelefono)) nuevo.whatsapp = a.whatsapp || waTelefono;
     else if (waFijo) nuevo.whatsapp = waFijo;
     if (!instagram && a.instagram) nuevo.instagram = a.instagram;
     if (!facebook && a.facebook) nuevo.facebook = a.facebook;

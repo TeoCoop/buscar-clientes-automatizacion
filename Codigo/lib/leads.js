@@ -1,5 +1,6 @@
 import { auditWebsite } from "./audit.js";
 import { getPlacesKey, searchText } from "./places.js";
+import { whatsappDesdeTelefono } from "./telefonos.js";
 import { analizarLead } from "./priorizar.js";
 import {
   COLUMNAS,
@@ -75,11 +76,6 @@ function extractCiudadProvincia(formattedAddress = "", fallbackQuery = "") {
   return { ciudad, provincia };
 }
 
-// En Argentina los celulares tienen formato internacional "+54 9 ...": probable WhatsApp.
-function whatsappDesdeTelefono(internacional = "") {
-  const digitos = internacional.replace(/\D/g, "");
-  return /^549\d{8,}$/.test(digitos) ? `https://wa.me/${digitos}` : "";
-}
 
 export async function mapLimit(items, limit, fn) {
   const out = new Array(items.length);
@@ -198,7 +194,12 @@ export async function buscarCandidatos(busquedas, paginas, perfil, log, aviso) {
     const direccion = place.formattedAddress || "";
     const { ciudad, provincia } = extractCiudadProvincia(direccion, busqueda.query);
     const telefono = place.nationalPhoneNumber || "";
-    const whatsapp = auditoria.whatsapp || whatsappDesdeTelefono(place.internationalPhoneNumber);
+    // Si el sitio no tiene WhatsApp, se usa el teléfono de Google cuando es celular
+    // según la numeración de ENACOM (Google suele mostrar celulares como fijos).
+    const whatsapp =
+      auditoria.whatsapp ||
+      whatsappDesdeTelefono(place.internationalPhoneNumber) ||
+      whatsappDesdeTelefono(place.nationalPhoneNumber);
     const resenas = place.userRatingCount ?? "";
     const rating = place.rating ?? "";
 

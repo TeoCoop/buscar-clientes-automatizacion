@@ -2,6 +2,7 @@ import { COLS_RANKING } from "./excel.js";
 import { planillaAnalisis, sheetsUsuario } from "./drive.js";
 import { segmentosDe } from "./motor.js";
 import { priorizar } from "./priorizar.js";
+import { whatsappDesdeTelefono } from "./telefonos.js";
 import { COLUMNAS, USO_SHEET, esPestanaDeLeads, fechaHoraAR, getSheetId, getSheets, listSheetTitles } from "./sheets.js";
 
 // Planillas de análisis ("datos curados"): una por pestaña/rubro de la planilla
@@ -49,7 +50,12 @@ export async function leerLeads(sheets, sheetId, pestana) {
   if (!esPestanaDeLeads(encabezado)) return null;
   return filas
     .filter((f) => f.some((v) => !vacio(v)))
-    .map((f) => ({ ...Object.fromEntries(COLUMNAS.map(([, k], i) => [k, f[i] ?? ""])), pestana }));
+    .map((f) => {
+      const lead = { ...Object.fromEntries(COLUMNAS.map(([, k], i) => [k, f[i] ?? ""])), pestana };
+      // Si todavía no se corrió "Completar contactos", el celular igual cuenta como WhatsApp.
+      if (!lead.whatsapp) lead.whatsapp = whatsappDesdeTelefono(lead.telefono);
+      return lead;
+    });
 }
 
 // ---------- armado de cada pestaña ----------
@@ -158,11 +164,11 @@ async function escribirAnalisis(spreadsheetId, leads, perfil, pestana) {
   const anchosRanking = COLS_RANKING.map(([, , w]) => Math.round(w * PX_POR_ANCHO));
   const hojas = [
     ["Resumen", filasResumen(filas, duplicados, perfil, SEGMENTOS, pestana), { anchos: [210, 160, 160, 160, 160, 160] }],
-    ["Ranking general", filasRanking(filas, SEGMENTOS), { anchos: anchosRanking, congelarCols: 4, filtro: true }],
+    ["Ranking general", filasRanking(filas, SEGMENTOS), { anchos: anchosRanking, congelarCols: 5, filtro: true }],
     ...SEGMENTOS.map((s) => [
       s.nombre.replace("·", "-"),
       filasRanking(filas.filter((f) => f.segmento === s.nombre), SEGMENTOS),
-      { anchos: anchosRanking, congelarCols: 4, filtro: true },
+      { anchos: anchosRanking, congelarCols: 5, filtro: true },
     ]),
   ];
 
