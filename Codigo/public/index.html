@@ -210,9 +210,14 @@
 
   <!-- Mantenimiento de la planilla -->
   <section class="card">
-    <h2>Completar contactos de la planilla</h2>
-    <p class="hint">Vuelve a visitar los sitios web de los leads ya guardados a los que les falta email o WhatsApp, y completa solo las celdas vacías (también corrige WhatsApp sin código de país y emails mal extraídos). No consulta Google: no gasta cupo.</p>
-    <button type="button" id="reauditar">Completar contactos</button>
+    <h2>Planillas</h2>
+    <p class="hint"><b>Actualizar análisis:</b> regenera en tu Drive (carpeta "Prospección") una planilla por rubro con el resumen, el ranking y las pestañas A–D, a partir de todo lo guardado y con el perfil elegido arriba. Al guardar leads se actualiza sola la del rubro.<br>
+      <b>Completar contactos:</b> vuelve a visitar los sitios de los leads guardados a los que les falta email o WhatsApp y completa solo las celdas vacías.<br>
+      Ninguna de las dos consulta Google Places: no gastan cupo.</p>
+    <div class="actions">
+      <button type="button" class="primary" id="analisis">Actualizar análisis</button>
+      <button type="button" id="reauditar">Completar contactos</button>
+    </div>
   </section>
 
   <section class="card hidden" id="progress">
@@ -681,6 +686,69 @@
     }
   }
 
+  // ---------- planillas de análisis (datos curados en Drive) ----------
+  function linksAnalisis(el, analisis) {
+    const ok = (analisis || []).filter((a) => a.url);
+    if (!ok.length) return;
+    el.insertAdjacentHTML("beforeend",
+      "<br>Análisis: " + ok.map((a) =>
+        `<a href="${escapeHtml(a.url)}" target="_blank" rel="noopener">${escapeHtml(a.pestana)}</a>` +
+        ` (${a.total}${a.nueva ? ", nueva" : ""})`).join(" · "));
+  }
+
+  async function actualizarAnalisis() {
+    if (!password()) return alert("Ingresá la contraseña.");
+    const btn = $("analisis");
+    btn.disabled = true;
+    btn.textContent = "Actualizando…";
+    $("progress").classList.remove("hidden");
+    $("log").textContent = "";
+    const statusEl = $("status");
+    setStatus(statusEl, "Generando las planillas de análisis de cada rubro…");
+    try {
+      const res = await fetch("/api/analisis", { method: "POST", headers: headers(), body: JSON.stringify({ perfil: perfil() }) });
+      if (!res.ok || !res.body) {
+        let msg = `Error ${res.status}`;
+        try { msg = (await leerJson(res)).error || msg; } catch (e) { msg = e.message; }
+        throw new Error(msg);
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let terminado = false;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let nl;
+        while ((nl = buffer.indexOf("\n")) >= 0) {
+          const line = buffer.slice(0, nl).trim();
+          buffer = buffer.slice(nl + 1);
+          if (!line) continue;
+          const ev = JSON.parse(line);
+          if (ev.type === "log") log(ev.msg);
+          else if (ev.type === "error") throw new Error(ev.msg);
+          else if (ev.type === "done") {
+            terminado = true;
+            const fallas = ev.analisis.filter((a) => a.error);
+            setStatus(statusEl,
+              `Listo: ${ev.analisis.length - fallas.length} planilla(s) de análisis actualizada(s) en la carpeta "Prospección" de Drive.` +
+              (fallas.length ? ` Fallaron: ${fallas.map((a) => a.pestana).join(", ")}.` : ""),
+              fallas.length ? "warn" : "ok");
+            linksAnalisis(statusEl, ev.analisis);
+          }
+        }
+      }
+      if (!terminado) throw new Error("La actualización se cortó antes de terminar. Probá de nuevo.");
+    } catch (err) {
+      setStatus(statusEl, "Error: " + err.message, "err");
+      log("ERROR: " + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Actualizar análisis";
+    }
+  }
+
   // ---------- resultados ----------
   function mostrarResultados(leads) {
     state.leads = leads.map((l) => ({ ...l, sel: true, guardado: false }));
@@ -779,15 +847,21 @@
     const st = $("save-status");
     try {
       const payload = elegidos.map(({ sel, guardado, ...lead }) => lead);
-      const res = await fetch("/api/guardar", { method: "POST", headers: headers(), body: JSON.stringify({ leads: payload }) });
+      setStatus(st, "Guardando y actualizando las planillas de análisis…");
+      const res = await fetch("/api/guardar", { method: "POST", headers: headers(), body: JSON.stringify({ leads: payload, perfil: perfil() }) });
       const data = await leerJson(res);
       if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
       elegidos.forEach((l) => { l.guardado = true; l.sel = false; });
       const total = data.resultado.reduce((s, r) => s + r.agregados, 0);
       const omit = data.resultado.reduce((s, r) => s + r.omitidos, 0);
+      const fallas = (data.analisis || []).filter((a) => a.error);
       setStatus(st,
         `Guardados ${total} lead(s): ` + data.resultado.map((r) => `${r.pestana} (${r.agregados})`).join(", ") +
-        (omit ? `. ${omit} ya estaban en la planilla.` : "."), "ok");
+        (omit ? `. ${omit} ya estaban en la planilla.` : ".") +
+        (data.avisoAnalisis ? " " + data.avisoAnalisis : "") +
+        (fallas.length ? ` No se pudo actualizar el análisis de: ${fallas.map((a) => a.pestana).join(", ")}.` : ""),
+        data.avisoAnalisis || fallas.length ? "warn" : "ok");
+      linksAnalisis(st, data.analisis);
     } catch (err) {
       setStatus(st, "Error al guardar: " + err.message, "err");
     } finally {
@@ -833,6 +907,7 @@
   $("save").onclick = guardar;
   $("excel").onclick = descargarExcel;
   $("reauditar").onclick = reauditar;
+  $("analisis").onclick = actualizarAnalisis;
   $("paginas").value = localStorage.getItem(PAG_KEY) || "1";
   $("paginas").onchange = () => { localStorage.setItem(PAG_KEY, $("paginas").value); updateCosto(); };
   $("password").value = localStorage.getItem(PW_KEY) || "";

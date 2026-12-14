@@ -10,7 +10,7 @@ const AZUL = "FF1F3864";
 const argb = (hex) => `FF${hex}`;
 
 // [encabezado, clave del lead o función, ancho, opciones]
-const COLS_RANKING = [
+export const COLS_RANKING = [
   ["#", "_n", 5],
   ["Segmento", "segmento", 17],
   ["Probabilidad (0-100)", "puntaje", 12],

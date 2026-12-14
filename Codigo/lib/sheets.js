@@ -34,6 +34,11 @@ export const COLUMNAS = [
 
 export const HEADERS = COLUMNAS.map(([h]) => h);
 const COLUMNAS_ORIGINALES = 13;
+
+/** true si la fila 1 corresponde a una pestaña de leads (columnas A-M originales). */
+export function esPestanaDeLeads(encabezado = []) {
+  return HEADERS.slice(0, COLUMNAS_ORIGINALES).every((h, i) => String(encabezado[i] ?? "").trim() === h);
+}
 const ULTIMA_COL = "AA";
 
 export const USO_SHEET = "_Uso";

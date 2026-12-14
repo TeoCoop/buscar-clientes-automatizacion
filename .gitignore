@@ -5,3 +5,5 @@ credentials.json
 .env*
 clientes/
 __pycache__/
+client_secret*.json
+oauth-client*.json

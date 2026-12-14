@@ -2,3 +2,7 @@
 credentials.json
 node_modules
 dev-server.js
+oauth-client*.json
+client_secret*.json
+.env*
+scripts

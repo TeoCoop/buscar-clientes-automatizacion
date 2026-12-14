@@ -3,6 +3,8 @@
   "git": { "deploymentEnabled": false },
   "functions": {
     "api/buscar.js": { "maxDuration": 300 },
-    "api/reauditar.js": { "maxDuration": 300 }
+    "api/reauditar.js": { "maxDuration": 300 },
+    "api/analisis.js": { "maxDuration": 300 },
+    "api/guardar.js": { "maxDuration": 300 }
   }
 }
