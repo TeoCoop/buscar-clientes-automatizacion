@@ -1,5 +1,6 @@
 import { autorizar } from "../lib/auth.js";
 import { buscarCandidatos, obtenerUso } from "../lib/leads.js";
+import { obtenerPerfil } from "../lib/perfiles/index.js";
 
 const MAX_BUSQUEDAS = 20;
 const TIPO_VALIDO = /^[a-z_]{2,60}$/;
@@ -26,6 +27,8 @@ export default async function handler(req, res) {
 
   const error = validar(req.body);
   if (error) return res.status(400).json({ error });
+  const perfil = obtenerPerfil(req.body.perfil);
+  if (!perfil) return res.status(400).json({ error: "Perfil desconocido." });
 
   const paginas = Number(req.body.paginas ?? 1);
   const busquedas = req.body.busquedas.map((b) => ({
@@ -64,6 +67,7 @@ export default async function handler(req, res) {
     const resultado = await buscarCandidatos(
       busquedas,
       paginas,
+      perfil,
       (msg) => send({ type: "log", msg }),
       (msg) => send({ type: "aviso", msg })
     );

@@ -5,7 +5,7 @@ import http from "node:http";
 import { readFile } from "node:fs/promises";
 
 const PORT = process.env.PORT || 3000;
-const RUTAS_API = new Set(["buscar", "guardar", "uso"]);
+const RUTAS_API = new Set(["buscar", "guardar", "uso", "exportar", "analizar", "perfiles", "reauditar"]);
 
 // Agrega a req/res los helpers que Vercel provee (req.body, res.status, res.json).
 function adapt(req, res, rawBody) {

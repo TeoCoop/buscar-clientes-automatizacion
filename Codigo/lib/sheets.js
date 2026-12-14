@@ -29,11 +29,12 @@ export const COLUMNAS = [
   ["Marketing", "marketing"],
   ["Año copyright", "anioCopyright"],
   ["Carga web (ms)", "cargaMs"],
+  ["Tecnologías", "tecnologias"],
 ];
 
 export const HEADERS = COLUMNAS.map(([h]) => h);
 const COLUMNAS_ORIGINALES = 13;
-const ULTIMA_COL = "Z";
+const ULTIMA_COL = "AA";
 
 export const USO_SHEET = "_Uso";
 const USO_HEADERS = [

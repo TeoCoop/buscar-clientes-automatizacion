@@ -62,6 +62,11 @@
     .banner.warn { background: var(--warn-soft); color: var(--warn); }
     .banner.over { background: var(--danger-soft); color: var(--danger); }
 
+    /* Perfil */
+    .perfil-grid { display: grid; grid-template-columns: 320px 1fr; gap: 20px; align-items: center; }
+    @media (max-width: 720px) { .perfil-grid { grid-template-columns: 1fr; } }
+    .perfil-desc { color: var(--muted); font-size: .9rem; margin: 0; }
+
     /* Generador */
     .gen { grid-template-columns: 1fr 1.4fr 1fr 1fr auto; align-items: end; }
     @media (max-width: 900px) { .gen { grid-template-columns: 1fr 1fr; } }
@@ -111,9 +116,15 @@
     .empresa { font-weight: 600; }
     .small { font-size: .8rem; color: var(--muted); }
     .prio { display: inline-block; font-weight: 700; font-size: .78rem; border-radius: 6px; padding: 2px 8px; white-space: nowrap; }
-    .prio.Alta { background: var(--ok-soft); color: var(--ok); }
-    .prio.Media { background: var(--warn-soft); color: var(--warn); }
-    .prio.Baja { background: var(--border); color: var(--muted); }
+    .prio.A { background: var(--ok-soft); color: var(--ok); }
+    .prio.B { background: var(--warn-soft); color: var(--warn); }
+    .prio.C { background: var(--danger-soft); color: var(--danger); }
+    .prio.D { background: var(--border); color: var(--muted); }
+    .oportunidad { min-width: 260px; max-width: 360px; }
+    .oportunidad b { font-weight: 600; }
+    details { margin-top: 4px; font-size: .8rem; color: var(--muted); }
+    details summary { cursor: pointer; color: var(--accent); }
+    details p { margin: 6px 0 0; }
     .contact { display: flex; flex-direction: column; gap: 2px; white-space: nowrap; }
     .web { max-width: 200px; word-break: break-all; }
     .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -122,7 +133,7 @@
 <body>
 <main>
   <h1>Búsqueda de leads</h1>
-  <p class="sub">Busca negocios en Google Places, audita sus sitios web, los ordena por prioridad y guarda los que elijas en la planilla.</p>
+  <p class="sub">Busca negocios en Google Places, analiza su presencia online y los clasifica según la probabilidad de que les interese lo que vendés. Descargá el análisis en Excel o guardá los que elijas en la planilla.</p>
 
   <!-- Acceso y consumo -->
   <section class="card">
@@ -141,6 +152,17 @@
       </div>
     </div>
     <div class="banner hidden" id="uso-banner"></div>
+  </section>
+
+  <!-- Perfil de servicio -->
+  <section class="card">
+    <h2>¿Qué ofrecés?</h2>
+    <p class="hint">El perfil define cómo se puntúa a cada negocio, qué necesidad se detecta y qué ofrecerle. Podés cambiarlo después de buscar: se vuelve a analizar sin gastar consultas.</p>
+    <div class="perfil-grid">
+      <div><label for="perfil">Perfil de servicio</label>
+        <select id="perfil"><option value="desarrollo-web">Desarrollo web</option></select></div>
+      <p class="perfil-desc" id="perfil-desc"></p>
+    </div>
   </section>
 
   <!-- Generador rubro × ciudades -->
@@ -186,6 +208,13 @@
     </div>
   </section>
 
+  <!-- Mantenimiento de la planilla -->
+  <section class="card">
+    <h2>Completar contactos de la planilla</h2>
+    <p class="hint">Vuelve a visitar los sitios web de los leads ya guardados a los que les falta email o WhatsApp, y completa solo las celdas vacías (también corrige WhatsApp sin código de país y emails mal extraídos). No consulta Google: no gasta cupo.</p>
+    <button type="button" id="reauditar">Completar contactos</button>
+  </section>
+
   <section class="card hidden" id="progress">
     <h2>Progreso</h2>
     <div class="status" id="status"></div>
@@ -195,12 +224,13 @@
   <!-- Resultados -->
   <section class="card hidden" id="results">
     <h2>Resultados</h2>
-    <p class="hint">Todavía no se guardaron. Elegí los que te interesan y guardalos en la planilla.</p>
+    <p class="hint">Clasificados por probabilidad de venta: A · Muy probable, B · Probable, C · Posible y D · Baja.
+      El Excel trae la tabla original y el análisis (resumen, ranking y una hoja por segmento) de los seleccionados.</p>
     <div class="toolbar">
       <div class="chips" id="filtros"></div>
       <span class="spacer"></span>
-      <button type="button" id="csv">Descargar CSV</button>
-      <button type="button" class="primary" id="save">Guardar seleccionados</button>
+      <button type="button" class="primary" id="excel">Descargar Excel</button>
+      <button type="button" id="save">Guardar en planilla</button>
     </div>
     <div class="status" id="save-status"></div>
     <div class="table-wrap"><table id="table"></table></div>
@@ -256,10 +286,13 @@
   const STORE_KEY = "leads.busquedas";
   const PW_KEY = "leads.password";
   const PAG_KEY = "leads.paginas";
+  const PERFIL_KEY = "leads.perfil";
 
   const $ = (id) => document.getElementById(id);
   const rowsEl = $("rows");
-  const state = { uso: null, leads: [], filtro: "Todas" };
+  const state = { uso: null, leads: [], filtro: "Todas", perfiles: [] };
+  const SEGMENTOS = ["A · Muy probable", "B · Probable", "C · Posible", "D · Baja"];
+  const letra = (seg) => String(seg || "").charAt(0);
 
   // ---------- utilidades ----------
   function escapeHtml(s) {
@@ -272,6 +305,7 @@
   }
   const fmt = (n) => Number(n).toLocaleString("es-AR");
   function password() { return $("password").value; }
+  function perfil() { return $("perfil").value; }
   // Lee la respuesta como JSON; si el servidor devolvió texto (p. ej. un 404), da un error claro.
   async function leerJson(res) {
     const texto = await res.text();
@@ -429,6 +463,56 @@
     }
   }
 
+  // ---------- perfiles ----------
+  function renderPerfilDesc() {
+    const p = state.perfiles.find((x) => x.id === perfil());
+    $("perfil-desc").textContent = p ? p.descripcion : "";
+  }
+
+  async function cargarPerfiles() {
+    if (!password()) return;
+    try {
+      const res = await fetch("/api/perfiles", { headers: headers() });
+      const data = await leerJson(res);
+      if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+      state.perfiles = data.perfiles;
+      const elegido = localStorage.getItem(PERFIL_KEY);
+      $("perfil").innerHTML = data.perfiles
+        .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.nombre)}</option>`).join("");
+      $("perfil").value = data.perfiles.some((p) => p.id === elegido) ? elegido : data.porDefecto;
+      renderPerfilDesc();
+    } catch (err) {
+      $("perfil-desc").textContent = "No se pudieron cargar los perfiles: " + err.message;
+    }
+  }
+
+  // Vuelve a analizar los resultados en pantalla con el perfil elegido (sin consultar Google).
+  async function reanalizar() {
+    localStorage.setItem(PERFIL_KEY, perfil());
+    renderPerfilDesc();
+    if (!state.leads.length) return;
+    const st = $("save-status");
+    setStatus(st, "Analizando con el nuevo perfil…");
+    try {
+      const payload = state.leads.map(({ sel, guardado, ...lead }) => lead);
+      const res = await fetch("/api/analizar", {
+        method: "POST", headers: headers(), body: JSON.stringify({ perfil: perfil(), leads: payload }),
+      });
+      const data = await leerJson(res);
+      if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+      const porClave = new Map(data.analisis.map((a) => [`${a.pestana}|${a.placeId}`, a]));
+      state.leads.forEach((l) => Object.assign(l, porClave.get(`${l.pestana}|${l.placeId}`)));
+      state.leads.sort((a, b) => b.puntaje - a.puntaje);
+      state.filtro = "Todas";
+      const nombre = $("perfil").selectedOptions[0]?.textContent || "";
+      setStatus(st, `Resultados analizados con el perfil "${nombre}".`, "ok");
+    } catch (err) {
+      setStatus(st, "No se pudo volver a analizar: " + err.message, "err");
+    } finally {
+      renderResultados();
+    }
+  }
+
   function updateCosto() {
     const n = validas().length;
     const paginas = Number($("paginas").value);
@@ -478,7 +562,7 @@
       const res = await fetch("/api/buscar", {
         method: "POST",
         headers: headers(),
-        body: JSON.stringify({ busquedas, paginas: Number($("paginas").value), forzar }),
+        body: JSON.stringify({ busquedas, paginas: Number($("paginas").value), perfil: perfil(), forzar }),
       });
 
       if (res.status === 409) {
@@ -518,9 +602,10 @@
             state.uso = ev.uso;
             renderUso();
             mostrarResultados(ev.leads);
-            const alta = ev.leads.filter((l) => l.prioridad === "Alta").length;
+            const muy = ev.leads.filter((l) => letra(l.segmento) === "A").length;
+            const prob = ev.leads.filter((l) => letra(l.segmento) === "B").length;
             setStatus(statusEl,
-              `Listo: ${ev.leads.length} candidato(s) nuevo(s), ${alta} de prioridad alta.` +
+              `Listo: ${ev.leads.length} candidato(s) nuevo(s): ${muy} muy probable(s) y ${prob} probable(s).` +
               (avisos ? ` Hubo ${avisos} aviso(s), revisá el registro.` : ""),
               avisos ? "warn" : "ok");
           }
@@ -537,6 +622,65 @@
     }
   }
 
+  // ---------- completar contactos de la planilla ----------
+  async function reauditar() {
+    if (!password()) return alert("Ingresá la contraseña.");
+    if (!confirm("Se van a revisar los sitios de los leads guardados y completar las celdas vacías de Email, WhatsApp, Instagram y Facebook. ¿Continuar?")) return;
+    const btn = $("reauditar");
+    btn.disabled = true;
+    btn.textContent = "Revisando…";
+    $("progress").classList.remove("hidden");
+    $("log").textContent = "";
+    const statusEl = $("status");
+    setStatus(statusEl, "Revisando sitios de la planilla… puede tardar un par de minutos.");
+    let avisos = 0;
+    try {
+      const res = await fetch("/api/reauditar", { method: "POST", headers: headers(), body: "{}" });
+      if (!res.ok || !res.body) {
+        let msg = `Error ${res.status}`;
+        try { msg = (await leerJson(res)).error || msg; } catch (e) { msg = e.message; }
+        throw new Error(msg);
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let terminado = false;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let nl;
+        while ((nl = buffer.indexOf("\n")) >= 0) {
+          const line = buffer.slice(0, nl).trim();
+          buffer = buffer.slice(nl + 1);
+          if (!line) continue;
+          const ev = JSON.parse(line);
+          if (ev.type === "log") log(ev.msg);
+          else if (ev.type === "aviso") { avisos++; log("AVISO: " + ev.msg); }
+          else if (ev.type === "error") throw new Error(ev.msg);
+          else if (ev.type === "done") {
+            terminado = true;
+            const c = ev.completados || {};
+            const partes = [["email", "email"], ["whatsapp", "WhatsApp"], ["instagram", "Instagram"], ["facebook", "Facebook"]]
+              .filter(([k]) => c[k]).map(([k, n]) => `${c[k]} ${n}`);
+            setStatus(statusEl,
+              `Listo: ${ev.revisados} lead(s) revisado(s). ` +
+              (partes.length ? `Completados: ${partes.join(", ")}.` : "No se encontraron datos nuevos.") +
+              (ev.pendientes ? ` Quedan ${ev.pendientes} por revisar: ejecutá de nuevo.` : ""),
+              avisos || ev.pendientes ? "warn" : "ok");
+          }
+        }
+      }
+      if (!terminado) throw new Error("La revisión se cortó antes de terminar (posible tiempo límite). Ejecutala de nuevo: retoma lo que falta.");
+    } catch (err) {
+      setStatus(statusEl, "Error: " + err.message, "err");
+      log("ERROR: " + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Completar contactos";
+    }
+  }
+
   // ---------- resultados ----------
   function mostrarResultados(leads) {
     state.leads = leads.map((l) => ({ ...l, sel: true, guardado: false }));
@@ -548,20 +692,22 @@
   }
 
   function visibles() {
-    return state.leads.filter((l) => state.filtro === "Todas" || l.prioridad === state.filtro);
+    return state.leads.filter((l) => state.filtro === "Todas" || l.segmento === state.filtro);
   }
 
   function renderResultados() {
-    const cuenta = (p) => state.leads.filter((l) => p === "Todas" || l.prioridad === p).length;
-    $("filtros").innerHTML = ["Todas", "Alta", "Media", "Baja"]
-      .map((p) => `<button type="button" class="chip${state.filtro === p ? " active" : ""}" data-f="${p}">${p} (${cuenta(p)})</button>`)
+    const cuenta = (p) => state.leads.filter((l) => p === "Todas" || l.segmento === p).length;
+    $("filtros").innerHTML = ["Todas", ...SEGMENTOS]
+      .map((p) => `<button type="button" class="chip${state.filtro === p ? " active" : ""}" data-f="${escapeHtml(p)}">${escapeHtml(p)} (${cuenta(p)})</button>`)
       .join("");
 
     const lista = visibles();
     const pendientes = state.leads.filter((l) => l.sel && !l.guardado).length;
-    $("save").textContent = `Guardar seleccionados (${pendientes})`;
+    const elegidos = state.leads.filter((l) => l.sel || l.guardado).length;
+    $("save").textContent = `Guardar en planilla (${pendientes})`;
     $("save").disabled = pendientes === 0;
-    $("csv").disabled = state.leads.filter((l) => l.sel).length === 0;
+    $("excel").textContent = `Descargar Excel (${elegidos})`;
+    $("excel").disabled = elegidos === 0;
 
     if (!state.leads.length) {
       $("table").innerHTML = `<tr><td>No se encontraron candidatos nuevos. Probá con otras ciudades o rubros.</td></tr>`;
@@ -571,7 +717,7 @@
     const todos = lista.length && lista.every((l) => l.sel || l.guardado);
     const head = `<tr>
       <th><input type="checkbox" id="sel-all" ${todos ? "checked" : ""} aria-label="Seleccionar todos" /></th>
-      <th>Prioridad</th><th>Empresa</th><th>Diagnóstico</th><th>Reseñas</th>
+      <th>Segmento</th><th>Empresa</th><th>Oportunidad</th><th>Diagnóstico</th><th>Reseñas</th>
       <th>Contacto</th><th>Web</th><th>Ubicación</th><th>Pestaña</th></tr>`;
 
     const body = lista.map((l) => {
@@ -590,9 +736,16 @@
       ].filter(Boolean).join(" · ");
       return `<tr class="${l.guardado ? "saved" : ""}">
         <td><input type="checkbox" data-i="${idx}" ${l.sel ? "checked" : ""} ${l.guardado ? "disabled" : ""} aria-label="Seleccionar" /></td>
-        <td><span class="prio ${escapeHtml(l.prioridad)}">${escapeHtml(l.prioridad)}</span><div class="small num">${escapeHtml(l.puntaje)} pts</div></td>
+        <td><span class="prio ${escapeHtml(letra(l.segmento))}">${escapeHtml(l.segmento)}</span><div class="small num">${escapeHtml(l.puntaje)} / 100</div></td>
         <td><div class="empresa">${l.maps ? link(l.maps, l.empresa) : escapeHtml(l.empresa)}</div>
-            <div class="small">${escapeHtml(l.rubro)}${l.guardado ? " · guardado ✓" : ""}</div></td>
+            <div class="small">${escapeHtml(l.rubro || l.rubroCategoria)}${l.guardado ? " · guardado ✓" : ""}</div></td>
+        <td class="oportunidad"><b>${escapeHtml(l.ofertaPrincipal || "—")}</b>
+          <details><summary>Ver argumento y detalle</summary>
+            <p><b>Apertura:</b> ${escapeHtml(l.apertura)}</p>
+            <p><b>Necesidad:</b> ${escapeHtml(l.necesidad)}</p>
+            <p><b>Qué venderle:</b> ${escapeHtml(l.queVender)}</p>
+            <p><b>Puntaje:</b> ${escapeHtml(l.razones)}</p>
+          </details></td>
         <td>${escapeHtml(l.diagnostico)}${extras ? `<div class="small">${extras}</div>` : ""}</td>
         <td class="num">${l.rating !== "" ? "★ " + escapeHtml(l.rating) : "—"}<div class="small">${l.resenas !== "" ? fmt(l.resenas) + " reseñas" : ""}</div></td>
         <td><div class="contact">${contacto || '<span class="small">—</span>'}</div></td>
@@ -642,20 +795,34 @@
     }
   }
 
-  function downloadCsv() {
+  async function descargarExcel() {
     const filas = state.leads.filter((l) => l.sel || l.guardado);
     if (!filas.length) return;
-    const cols = ["prioridad", "puntaje", "empresa", "rubro", "diagnostico", "rating", "resenas", "telefono", "whatsapp",
-      "email", "instagram", "facebook", "web", "maps", "direccion", "ciudad", "provincia", "horarios", "marketing",
-      "anioCopyright", "cargaMs", "busqueda", "pestana", "placeId"];
-    const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const csv = [cols.map(q).join(","), ...filas.map((f) => cols.map((c) => q(f[c])).join(","))].join("\n");
-    const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `leads-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    const btn = $("excel");
+    const st = $("save-status");
+    btn.disabled = true;
+    btn.textContent = "Generando…";
+    try {
+      const payload = filas.map(({ sel, guardado, ...lead }) => lead);
+      const res = await fetch("/api/exportar", { method: "POST", headers: headers(), body: JSON.stringify({ perfil: perfil(), leads: payload }) });
+      if (!res.ok) {
+        const data = await leerJson(res);
+        throw new Error(data.error || `Error ${res.status}`);
+      }
+      const blob = await res.blob();
+      const nombre = (res.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/)?.[1]
+        || `prospectos-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = nombre;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      setStatus(st, `Excel descargado con ${filas.length} prospecto(s).`, "ok");
+    } catch (err) {
+      setStatus(st, "Error al generar el Excel: " + err.message, "err");
+    } finally {
+      renderResultados();
+    }
   }
 
   // ---------- inicio ----------
@@ -664,14 +831,17 @@
   $("clear").onclick = () => { if (confirm("¿Vaciar la lista de búsquedas?")) { render([]); save(); } };
   $("run").onclick = () => run(false);
   $("save").onclick = guardar;
-  $("csv").onclick = downloadCsv;
+  $("excel").onclick = descargarExcel;
+  $("reauditar").onclick = reauditar;
   $("paginas").value = localStorage.getItem(PAG_KEY) || "1";
   $("paginas").onchange = () => { localStorage.setItem(PAG_KEY, $("paginas").value); updateCosto(); };
   $("password").value = localStorage.getItem(PW_KEY) || "";
-  $("password").addEventListener("change", () => { localStorage.setItem(PW_KEY, password()); cargarUso(); });
+  $("password").addEventListener("change", () => { localStorage.setItem(PW_KEY, password()); cargarUso(); cargarPerfiles(); });
+  $("perfil").addEventListener("change", reanalizar);
 
   render(load());
   cargarUso();
+  cargarPerfiles();
 </script>
 </body>
 </html>

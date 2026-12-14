@@ -1,7 +1,8 @@
 import { auditWebsite } from "./audit.js";
 import { getPlacesKey, searchText } from "./places.js";
-import { calcularPrioridad } from "./score.js";
+import { analizarLead } from "./priorizar.js";
 import {
+  COLUMNAS,
   appendRows,
   ensureUsoSheet,
   fechaHoraAR,
@@ -17,6 +18,27 @@ import {
 } from "./sheets.js";
 
 const AUDITORIAS_EN_PARALELO = 15;
+const MAX_LEADS = 1500;
+const CLAVES_LEAD = new Set(["pestana", ...COLUMNAS.map(([, k]) => k)]);
+
+/** Valida y limpia leads que llegan del navegador: solo las columnas conocidas. */
+export function validarLeads(leads) {
+  if (!Array.isArray(leads) || leads.length === 0) return { error: "No hay leads seleccionados." };
+  if (leads.length > MAX_LEADS) return { error: `Máximo ${MAX_LEADS} leads por vez.` };
+  if (leads.some((l) => typeof l?.placeId !== "string" || !l.placeId || typeof l?.pestana !== "string" || !l.pestana.trim())) {
+    return { error: "Hay leads con datos incompletos." };
+  }
+  const limpios = leads.map((lead) => {
+    const out = {};
+    for (const k of CLAVES_LEAD) {
+      const v = lead[k];
+      if (typeof v === "number" && Number.isFinite(v)) out[k] = v;
+      else if (v != null) out[k] = String(v).slice(0, 5000);
+    }
+    return out;
+  });
+  return { leads: limpios };
+}
 
 const PROVINCIAS_AR = [
   "Buenos Aires", "CABA", "Ciudad Autónoma de Buenos Aires", "Catamarca", "Chaco",
@@ -59,7 +81,7 @@ function whatsappDesdeTelefono(internacional = "") {
   return /^549\d{8,}$/.test(digitos) ? `https://wa.me/${digitos}` : "";
 }
 
-async function mapLimit(items, limit, fn) {
+export async function mapLimit(items, limit, fn) {
   const out = new Array(items.length);
   let next = 0;
   const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
@@ -86,8 +108,9 @@ export async function obtenerUso() {
  *
  * @param {{query: string, producto: string, tipo?: string}[]} busquedas
  * @param {number} paginas 1 a 3 (20, 40 o 60 resultados; 1 consulta por página)
+ * @param {object} perfil perfil de servicio con el que se analizan los resultados
  */
-export async function buscarCandidatos(busquedas, paginas, log, aviso) {
+export async function buscarCandidatos(busquedas, paginas, perfil, log, aviso) {
   const apiKey = getPlacesKey();
   const sheets = getSheets();
   const sheetId = getSheetId();
@@ -179,17 +202,7 @@ export async function buscarCandidatos(busquedas, paginas, log, aviso) {
     const resenas = place.userRatingCount ?? "";
     const rating = place.rating ?? "";
 
-    const { puntaje, prioridad } = calcularPrioridad({
-      tags: auditoria.tags,
-      resenas: Number(resenas) || 0,
-      rating: Number(rating) || 0,
-      telefono,
-      whatsapp,
-      email: auditoria.email,
-      marketing: auditoria.marketing,
-    });
-
-    return {
+    const lead = {
       pestana,
       estado: "Nuevo",
       empresa: place.displayName?.text || "",
@@ -204,8 +217,8 @@ export async function buscarCandidatos(busquedas, paginas, log, aviso) {
       rating,
       fecha,
       placeId: place.id,
-      prioridad,
-      puntaje,
+      prioridad: "",
+      puntaje: "",
       resenas,
       rubro: place.primaryTypeDisplayName?.text || "",
       email: auditoria.email,
@@ -217,7 +230,12 @@ export async function buscarCandidatos(busquedas, paginas, log, aviso) {
       marketing: auditoria.marketing,
       anioCopyright: auditoria.anioCopyright,
       cargaMs: auditoria.cargaMs,
+      tecnologias: auditoria.tecnologias,
     };
+    // Análisis de prospecto (segmento, oferta, argumento). Prioridad y Puntaje
+    // de la planilla guardan el segmento y la probabilidad.
+    const analisis = analizarLead(lead, perfil);
+    return { ...lead, ...analisis, prioridad: analisis.segmento };
   });
 
   leads.sort((a, b) => b.puntaje - a.puntaje);
