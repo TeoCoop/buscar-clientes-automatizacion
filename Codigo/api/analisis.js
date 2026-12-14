@@ -1,3 +1,4 @@
+import { abrirStream } from "../lib/stream.js";
 import { actualizarAnalisis } from "../lib/analisis.js";
 import { autorizar } from "../lib/auth.js";
 import { driveConfigurado } from "../lib/drive.js";
@@ -22,10 +23,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Falta autorizar Google Drive (variables GOOGLE_OAUTH_*)." });
   }
 
-  res.status(200);
-  res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
-  res.setHeader("Cache-Control", "no-store");
-  const send = (obj) => res.write(JSON.stringify(obj) + "\n");
+  const { send, end } = abrirStream(res);
 
   try {
     send({ type: "log", msg: `Actualizando análisis con el perfil "${perfil.nombre}"...` });
@@ -35,5 +33,5 @@ export default async function handler(req, res) {
     console.error(err);
     send({ type: "error", msg: err?.message || String(err) });
   }
-  res.end();
+  end();
 }

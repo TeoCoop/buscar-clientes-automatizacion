@@ -1,3 +1,4 @@
+import { abrirStream } from "../lib/stream.js";
 import { autorizar } from "../lib/auth.js";
 import { reauditarPlanilla } from "../lib/reauditar.js";
 
@@ -15,10 +16,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Pestañas inválidas." });
   }
 
-  res.status(200);
-  res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
-  res.setHeader("Cache-Control", "no-store");
-  const send = (obj) => res.write(JSON.stringify(obj) + "\n");
+  const { send, end } = abrirStream(res);
 
   try {
     const resultado = await reauditarPlanilla({
@@ -31,5 +29,5 @@ export default async function handler(req, res) {
     console.error(err);
     send({ type: "error", msg: err?.message || String(err) });
   }
-  res.end();
+  end();
 }

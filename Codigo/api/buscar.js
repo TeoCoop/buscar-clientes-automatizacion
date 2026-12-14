@@ -1,3 +1,4 @@
+import { abrirStream } from "../lib/stream.js";
 import { autorizar } from "../lib/auth.js";
 import { buscarCandidatos, obtenerUso } from "../lib/leads.js";
 import { obtenerPerfil } from "../lib/perfiles/index.js";
@@ -57,11 +58,7 @@ export default async function handler(req, res) {
     });
   }
 
-  // Respuesta en streaming (NDJSON) para mostrar el progreso en vivo.
-  res.status(200);
-  res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
-  res.setHeader("Cache-Control", "no-store");
-  const send = (obj) => res.write(JSON.stringify(obj) + "\n");
+  const { send, end } = abrirStream(res);
 
   try {
     const resultado = await buscarCandidatos(
@@ -76,5 +73,5 @@ export default async function handler(req, res) {
     console.error(err);
     send({ type: "error", msg: err?.message || String(err) });
   }
-  res.end();
+  end();
 }
